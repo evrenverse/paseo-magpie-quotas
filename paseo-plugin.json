@@ -1,0 +1,8 @@
+{
+  "id": "magpie-quotas",
+  "name": "Magpie quotas",
+  "description": "Every magpie account's quota, live, one click away.",
+  "requirements": {
+    "paseo": ">=0.21.1"
+  }
+}
