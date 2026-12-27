@@ -40,13 +40,14 @@ You need:
 - magpie on the same computer as the daemon, with its gateway running. The plugin finds the gateway's port in magpie's
   own settings.
 
-To stay on a release instead of `main`, add its tag, for example `--ref v0.1.0`. The
-[releases](https://github.com/evrenverse/paseo-magpie-quotas/releases) list every version.
+To install a release instead of `main`, add its tag, for example `--ref v0.1.0`. The
+[releases](https://github.com/evrenverse/paseo-magpie-quotas/releases) list every version. A plain `update` offers
+`main` again, so name the release there too.
 
 ## Update and remove
 
 ```sh
-paseo plugin update magpie-quotas                # review and apply an update
+paseo plugin update magpie-quotas                # review and apply what is on main
 paseo plugin update magpie-quotas --ref v0.1.0   # switch to a release
 paseo plugin remove magpie-quotas
 ```
