@@ -1,7 +1,7 @@
 {
   "name": "magpie-quotas",
   "private": true,
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Paseo plugin: every magpie account's quota, live, one click away.",
   "license": "MIT",
   "repository": {
