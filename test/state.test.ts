@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { inOrder, judge } from "../shared/state.ts";
+import { inOrder, isFree, judge, places } from "../shared/state.ts";
 import { forecast, toWindow, type RawWindow } from "../shared/windows.ts";
 
 const NOW = Date.parse("2026-03-02T12:00:00Z");
@@ -42,6 +42,21 @@ test("an account with side windows only still shows them", () => {
 
 test("a full side window does not block", () => {
   assert.equal(state([w("7 days", 40, 80), w("7 days · Fable", 100, 80)]).state, "free");
+});
+
+test("a week without a shorter window beside it keeps the place it has in other accounts", () => {
+  const drawn = (...windows: ReturnType<typeof w>[]) => places({ windows, shown: state(windows).shown }).map((x) => x?.hours);
+  assert.deepEqual(drawn(w("5 hours", 20, 2), w("7 days", 40, 80)), [5, 168]);
+  assert.deepEqual(drawn(w("7 days", 40, 80), w("7 days · Fable", 10, 80)), [undefined, 168]);
+  assert.deepEqual(drawn(w("Month", 40, 300)), [undefined, 720]);
+  assert.deepEqual(drawn(w("5 hours", 20, 2)), [5, undefined]);
+  assert.deepEqual(drawn(w("Credits", 20, null)), [null, undefined]);
+  assert.deepEqual(drawn(), [undefined, undefined]);
+});
+
+test("only a free or nearly full account can be used now", () => {
+  const usable = (["free", "tight", "blocked", "unusable", "unknown", "denied"] as const).filter((s) => isFree({ state: s }));
+  assert.deepEqual(usable, ["free", "tight"]);
 });
 
 test("90 per cent is tight, 75 only when it fills up before the reset", () => {

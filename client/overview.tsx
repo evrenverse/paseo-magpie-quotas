@@ -2,14 +2,13 @@ import { Icon } from "@getpaseo/plugin/client/ui";
 import { View } from "react-native";
 import type { Account, Board, Window } from "../shared/contracts.ts";
 import { modelWindow } from "../shared/describe.ts";
+import { isFree, places } from "../shared/state.ts";
 import { Details } from "./details.tsx";
 import { stateColor, useLook } from "./look.ts";
 import { AgentCount, Heading, Logo, Meter, Opener, StateDot, Words } from "./parts.tsx";
 
 type Provider = Board["providers"][number];
 type Entry = { provider: string; account: Account };
-
-const isFree = ({ account }: Entry) => account.state === "free" || account.state === "tight";
 
 export function Overview({ board, providers, filtered }: { board: Board; providers: Provider[]; filtered: boolean }) {
   const { t } = useLook();
@@ -50,9 +49,9 @@ function NoChat({ text }: { text: string }) {
 function Section({ provider, name, entries, model }: { provider: string | null; name: string; entries: Entry[]; model: string }) {
   const mine = entries.find(({ account }) => account.mine);
   const others = entries.filter((e) => e !== mine);
-  const free = others.filter(isFree);
+  const free = others.filter(({ account }) => isFree(account));
   const denied = others.filter(({ account }) => account.state === "denied");
-  const stopped = others.filter((e) => !isFree(e) && !denied.includes(e));
+  const stopped = others.filter((e) => !free.includes(e) && !denied.includes(e));
   const logos = provider === null;
   return (
     <View>
@@ -70,7 +69,7 @@ function Section({ provider, name, entries, model }: { provider: string | null; 
 function ChatCard({ entry: { provider, account: a }, providerName, model }: { entry: Entry; providerName: string; model: string }) {
   const { c, t, say } = useLook();
   const hint = say.hint(a);
-  const stopped = a.state === "denied" || say.trouble(a) !== null;
+  const stopped = !isFree(a);
   const hintColor = stopped ? stateColor(c, a) : c.statusWarning;
   const own = modelWindow(a, model);
   // For a provider with one account the name would stand here twice.
@@ -90,7 +89,7 @@ function ChatCard({ entry: { provider, account: a }, providerName, model }: { en
             <Words size={12} muted>
               {t.thisChat}
             </Words>
-            <Words size={16} weight="600" line>
+            <Words size={16} weight="600" line muted={stopped}>
               {a.name}
             </Words>
             <Words size={12} muted line>
@@ -101,14 +100,11 @@ function ChatCard({ entry: { provider, account: a }, providerName, model }: { en
         </View>
         {a.shown.length ? (
           <View style={{ flexDirection: "row", gap: 20, marginTop: 14 }}>
-            {a.shown.map((i) => (
-              <CardWindow key={i} window={a.windows[i]} />
-            ))}
-            {a.shown.length === 1 ? <View style={{ flex: 1 }} /> : null}
+            {places(a).map((w, i) => (w ? <CardWindow key={i} window={w} muted={stopped} /> : <View key={i} style={{ flex: 1 }} />))}
           </View>
         ) : a.balance !== null ? (
           <View style={{ flexDirection: "row", alignItems: "baseline", gap: 7, marginTop: 10 }}>
-            <Words size={22} weight="600">
+            <Words size={22} weight="600" muted={stopped}>
               {a.balance}
             </Words>
             <Words size={12} muted>
@@ -136,22 +132,22 @@ function ChatCard({ entry: { provider, account: a }, providerName, model }: { en
   );
 }
 
-function CardWindow({ window: w }: { window: Window }) {
+function CardWindow({ window: w, muted }: { window: Window; muted: boolean }) {
   const { t, f, say, compact } = useLook();
   return (
     <View style={{ flex: 1, minWidth: 0 }}>
       <View style={{ flexDirection: "row", alignItems: "baseline", gap: 7, marginBottom: 6 }}>
-        <Words size={22} weight="600">
+        <Words size={22} weight="600" muted={muted}>
           {say.value(w)}
         </Words>
         <Words size={12} muted line style={{ flex: 1 }}>
           {f.label(w.label)}
         </Words>
         <Words size={12} muted line>
-          {w.resetsAt ? (compact ? f.until(w.resetsAt) : t.renews(f.until(w.resetsAt))) : ""}
+          {w.resetsAt ? (compact ? f.left(w.resetsAt) : t.renews(f.until(w.resetsAt))) : ""}
         </Words>
       </View>
-      <Meter window={w} height={7} />
+      <Meter window={w} height={7} muted={muted} />
     </View>
   );
 }
@@ -213,9 +209,9 @@ function Tile({ entry: { provider, account: a }, logo }: { entry: Entry; logo: b
       </View>
       {a.shown.length ? (
         <View style={{ flexDirection: "row", gap: 12 }}>
-          {a.shown.map((i) => {
-            const w = a.windows[i];
-            return (
+          {/* Alone, a bar twice as long would look twice as full. */}
+          {places(a).map((w, i) =>
+            w ? (
               <View key={i} style={{ flex: 1, minWidth: 0 }}>
                 <Words size={11.5} muted line>
                   {f.label(w.label)}
@@ -227,13 +223,13 @@ function Tile({ entry: { provider, account: a }, logo }: { entry: Entry; logo: b
                   <Meter window={w} />
                 </View>
                 <Words size={11.5} muted line>
-                  {w.resetsAt ? f.short(w.resetsAt) : w.reading === "text" ? "" : "–"}
+                  {w.resetsAt ? f.left(w.resetsAt) : w.reading === "text" ? "" : "–"}
                 </Words>
               </View>
-            );
-          })}
-          {/* Alone, a bar twice as long would look twice as full. */}
-          {a.shown.length === 1 ? <View style={{ flex: 1 }} /> : null}
+            ) : (
+              <View key={i} style={{ flex: 1 }} />
+            ),
+          )}
         </View>
       ) : (
         <View style={{ paddingTop: 15 }}>
@@ -262,7 +258,7 @@ function Stopped({ entries, logos }: { entries: Entry[]; logos: boolean }) {
           >
             <StateDot account={a} />
             {logos ? <Logo provider={provider} size={14} /> : null}
-            <Words size={13} weight="600" line style={{ flexShrink: 1 }}>
+            <Words size={13} weight="600" line muted style={{ flexShrink: 1 }}>
               {a.name}
             </Words>
             <AgentCount agents={a.agents} />

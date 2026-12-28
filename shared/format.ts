@@ -27,10 +27,13 @@ export function formatter(language: Language, now: number) {
     if (Math.abs(d.getTime() - now) <= 7 * DAY) return `${weekday(d)} ${clock(iso)}`;
     return language === "de" ? `${two(d.getDate())}.${two(d.getMonth() + 1)}.` : `${MONTHS[d.getMonth()]} ${d.getDate()}`;
   };
-  const span = (minutes: number) => (minutes < 60 ? `${minutes} min` : `${Math.floor(minutes / 60)} h ${two(minutes % 60)}`);
+  const span = (minutes: number) => {
+    const hours = Math.floor(minutes / 60);
+    if (hours >= 24) return `${Math.floor(hours / 24)} ${language === "de" ? "T" : "d"} ${hours % 24} h`;
+    return hours ? `${hours} h ${two(minutes % 60)}` : `${minutes} min`;
+  };
   // Never under a minute: the clocks of this device and the daemon's computer can differ.
   const left = (iso: string) => span(Math.max(1, Math.round((Date.parse(iso) - now) / MINUTE)));
-  const near = (iso: string) => Date.parse(iso) - now < DAY;
   const number = (n: number) => String(Math.round(n)).replace(/\B(?=(\d{3})+$)/g, language === "de" ? "." : ",");
   const cents = (n: number) => n.toFixed(2).replace(".", language === "de" ? "," : ".");
   const money = (n: number) => (n > 0 && n < 9.995 ? cents(n) : number(n));
@@ -44,10 +47,8 @@ export function formatter(language: Language, now: number) {
     weekday,
     when,
     left,
-    near,
     number,
-    short: (iso: string) => (near(iso) ? left(iso) : when(iso)),
-    until: (iso: string) => (near(iso) ? `in ${left(iso)}` : when(iso)),
+    until: (iso: string) => `in ${left(iso)}`,
     dollars: (n: number) => (language === "de" ? `${money(n)} $` : `$${money(n)}`),
     percent: (n: number) => (language === "de" ? `${n} %` : `${n}%`),
     label,

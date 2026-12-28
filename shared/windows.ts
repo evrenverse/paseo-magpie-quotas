@@ -27,7 +27,9 @@ export const FULL = 98;
 const NEARLY = 90;
 const RISING = 75;
 const HOUR = 3_600_000;
-const HOURS = { hour: 1, day: 24, week: 168, month: 720 } as const;
+/** In hours. */
+export const WEEK = 168;
+const HOURS = { hour: 1, day: 24, week: WEEK, month: 720 } as const;
 type Unit = keyof typeof HOURS;
 
 const COUNTED = /(\d+)[\s-]*(hour|hr|h|day|d|week|wk|w|month)s?\b/i;

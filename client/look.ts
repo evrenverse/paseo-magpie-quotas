@@ -3,6 +3,7 @@ import { createContext, useContext } from "react";
 import type { Account, Tone } from "../shared/contracts.ts";
 import type { Describer } from "../shared/describe.ts";
 import type { Formatter } from "../shared/format.ts";
+import { isFree } from "../shared/state.ts";
 import type { Language, Texts } from "../shared/text.ts";
 import { faint } from "./tint.ts";
 
@@ -35,7 +36,7 @@ export const toneColor = (c: Colors, tone: Tone): string =>
 
 export function stateColor(c: Colors, a: Account): string {
   // A nearly full account is still a free one; its bar is what warns.
-  if (a.state === "free" || a.state === "tight") return c.statusSuccess;
+  if (isFree(a)) return c.statusSuccess;
   if (a.state === "unusable") return c.statusDanger;
   if (a.state === "blocked" && a.blockedBy !== null) return toneColor(c, a.windows[a.blockedBy].tone);
   return c.foregroundMuted;

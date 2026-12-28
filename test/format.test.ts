@@ -32,15 +32,20 @@ test("time left in minutes and hours, never under a minute", () => {
   assert.equal(de.left(at(5, 11, 0)), "1 min");
 });
 
+test("from a day on, time left in days and hours", () => {
+  assert.equal(de.left(at(6, 11, 49)), "23 h 59");
+  assert.equal(de.left(at(6, 11, 50)), "1 T 0 h");
+  assert.equal(de.left(at(7, 14, 5)), "2 T 2 h");
+  assert.equal(en.left(at(23, 10, 50)), "17 d 23 h");
+});
+
 test("how long something lasts, from seconds to hours", () => {
   assert.deepEqual([de.lasting(0), de.lasting(59_400), de.lasting(60_000), de.lasting(3_600_000 * 2.5)], ["0 s", "59 s", "1 min", "2 h 30"]);
 });
 
-test("a return is told as time left within a day, else as a date", () => {
+test("a return is told as time left, however far away", () => {
   assert.equal(de.until(at(5, 14, 5)), "in 2 h 15");
-  assert.equal(de.until(at(7, 14, 5)), "Mi 14:05");
-  assert.equal(de.short(at(5, 14, 5)), "2 h 15");
-  assert.equal(de.short(at(7, 14, 5)), "Mi 14:05");
+  assert.equal(de.until(at(7, 14, 5)), "in 2 T 2 h");
 });
 
 test("numbers, money and per cent", () => {

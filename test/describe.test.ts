@@ -48,8 +48,8 @@ const account = (more: Partial<Account> = {}): Account => ({
 test("a window's value says when it is no reading", () => {
   const { value, detail } = say("de");
   assert.equal(value(win()), "71 %");
-  assert.equal(detail(win()), "71 %, neu 14:00 (in 2 h 00)");
-  assert.equal(detail(week()), "40 %, neu Mi 14:00");
+  assert.equal(detail(win()), "71 %, neu in 2 h 00");
+  assert.equal(detail(week()), "40 %, neu in 2 T 2 h");
   assert.equal(value(win({ reading: "idle", used: 0, resetsAt: null })), "0 %");
   assert.equal(detail(win({ reading: "idle", used: 0, resetsAt: null })), "0 %, läuft noch nicht");
   assert.equal(value(win({ reading: "unread", used: 0, resetsAt: null })), "–");
@@ -65,7 +65,7 @@ test("why an account is not free, and when it is back", () => {
   assert.equal(trouble(account()), null);
   assert.deepEqual(trouble(account({ state: "blocked", blockedBy: 1, windows: [win(), week({ used: 100 })] })), {
     why: "Woche voll",
-    next: "Mi 14:00",
+    next: "in 2 T 2 h",
   });
   assert.deepEqual(trouble(account({ state: "blocked", blockedBy: 0, windows: [win({ used: 99 })] })), {
     why: "5 Std voll",

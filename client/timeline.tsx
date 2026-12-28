@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 import { View, type DimensionValue } from "react-native";
 import type { Account, Board, Tone, Window } from "../shared/contracts.ts";
+import { isFree } from "../shared/state.ts";
 import { arrange, position, ticks } from "../shared/timeline.ts";
 import { Details } from "./details.tsx";
 import { toneColor, useLook } from "./look.ts";
@@ -83,7 +84,7 @@ export function Timeline({ providers }: { providers: Provider[] }) {
                   name={
                     <>
                       <Logo provider={providerOf(a)} size={14} />
-                      <Words size={13} weight="600" color={a.mine ? c.accent : c.foreground} line style={{ flex: 1 }}>
+                      <Words size={13} weight="600" color={a.mine ? c.accent : undefined} muted={a.state === "blocked"} line style={{ flex: 1 }}>
                         {a.name}
                       </Words>
                       <AgentCount agents={a.agents} />
@@ -102,7 +103,7 @@ export function Timeline({ providers }: { providers: Provider[] }) {
             </Legend>
             {lanes.some((a) => a.blockedBy !== null) ? (
               <Legend text={t.legendFull}>
-                <View style={{ width: 26, height: 12, borderRadius: 4, backgroundColor: faint(c.statusWarning, 0.35) ?? c.border }} />
+                <View style={{ width: 26, height: 12, borderRadius: 4, backgroundColor: faint(c.foregroundMuted, 0.35) ?? c.border }} />
               </Legend>
             ) : null}
             {lanes.some((a) => a.state === "denied") ? (
@@ -120,7 +121,7 @@ export function Timeline({ providers }: { providers: Provider[] }) {
         title={t.later}
         entries={later.map(({ account, window }) => ({
           name: called(account),
-          rest: `${say.value(window)}, ${window.resetsAt ? t.renews(f.when(window.resetsAt)) : ""}`,
+          rest: `${say.value(window)}, ${window.resetsAt ? t.renews(f.until(window.resetsAt)) : ""}`,
         }))}
       />
       <EndLine
@@ -168,22 +169,27 @@ function Track({ account: a, midnights }: { account: Account; midnights: number[
             height: 12,
             width: percent(until),
             borderRadius: 4,
-            backgroundColor: faint(toneColor(c, blocking.tone), 0.35) ?? c.border,
+            backgroundColor: faint(c.foregroundMuted, 0.35) ?? c.border,
           }}
         />
       ) : null}
       {marks.map(({ window, at }, i) => (
         <View key={i} style={[centred(at), { top: 7 }]}>
-          <Mark tone={window.tone} text={compact ? String(window.used) : f.percent(window.used)} />
+          <Mark
+            tone={isFree(a) ? window.tone : null}
+            muted={a.state === "blocked"}
+            text={compact ? String(window.used) : f.percent(window.used)}
+          />
         </View>
       ))}
     </>
   );
 }
 
-function Mark({ tone, text }: { tone: Tone; text: string }) {
+/** Without a tone it is grey. The lanes of accounts not allowed here are faint as a whole, so their text is not `muted` too. */
+function Mark({ tone, muted, text }: { tone: Tone | null; muted?: boolean; text: string }) {
   const { c } = useLook();
-  const color = toneColor(c, tone);
+  const color = tone ? toneColor(c, tone) : c.foregroundMuted;
   return (
     // Solid underneath, so that a bar does not shine through.
     <View style={{ height: 20, minWidth: 26, borderRadius: 10, backgroundColor: c.surface0, overflow: "hidden" }}>
@@ -199,7 +205,7 @@ function Mark({ tone, text }: { tone: Tone; text: string }) {
           backgroundColor: faint(color, 0.16) ?? undefined,
         }}
       >
-        <Words size={11.5} weight="600" line style={{ lineHeight: 15 }}>
+        <Words size={11.5} weight="600" line muted={muted} style={{ lineHeight: 15 }}>
           {text}
         </Words>
       </View>

@@ -1,8 +1,8 @@
 import type { Account, Window } from "./contracts.ts";
 import type { Formatter } from "./format.ts";
+import { isFree } from "./state.ts";
 import type { Texts } from "./text.ts";
-
-const WEEK = 168;
+import { WEEK } from "./windows.ts";
 
 export type Describer = ReturnType<typeof describer>;
 
@@ -19,7 +19,7 @@ export function describer(t: Texts, f: Formatter) {
     if (w.reading === "unlimited") return t.unlimited;
     if (w.reading === "idle") return `${value(w)}, ${t.notStarted}`;
     if (!w.resetsAt) return value(w);
-    return `${value(w)}, ${t.renews(f.when(w.resetsAt))}${f.near(w.resetsAt) ? ` (in ${f.left(w.resetsAt)})` : ""}`;
+    return `${value(w)}, ${t.renews(f.until(w.resetsAt))}`;
   };
 
   /** What keeps an account from being used, and what ends it if that is known; null for one that can be used. */
@@ -81,7 +81,7 @@ export function heading(accounts: Account[]) {
     return longest?.hours === WEEK && (longest.reading === "share" || longest.reading === "idle") ? [longest.used] : [];
   });
   return {
-    free: usable.filter((a) => a.state === "free" || a.state === "tight").length,
+    free: usable.filter(isFree).length,
     of: usable.length,
     here: usable.length < accounts.length,
     week: weeks.length > 1 ? Math.round(weeks.reduce((sum, used) => sum + used, 0) / weeks.length) : null,

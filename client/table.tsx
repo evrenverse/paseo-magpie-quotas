@@ -1,6 +1,7 @@
 import { Icon } from "@getpaseo/plugin/client/ui";
 import { View, type ViewStyle } from "react-native";
 import type { Account, Board, Window } from "../shared/contracts.ts";
+import { isFree, places } from "../shared/state.ts";
 import { Details } from "./details.tsx";
 import { stateColor, useLook } from "./look.ts";
 import { AgentCount, Heading, Meter, Opener, StateDot, Words } from "./parts.tsx";
@@ -36,9 +37,8 @@ const BAR = { paddingBottom: 7 };
 function Block({ provider: { id, name, accounts } }: { provider: Provider }) {
   const { c, t, f, say } = useLook();
   const { row, ...width } = useColumns();
-  const example = accounts.find((a) => a.shown.length);
-  const heads = example
-    ? example.shown.map((i) => f.label(example.windows[i].label))
+  const heads = accounts.some((a) => a.shown.length)
+    ? [0, 1].map((i) => accounts.flatMap((a) => places(a)[i] ?? []).map((w) => f.label(w.label))[0])
     : accounts.some((a) => a.balance !== null)
       ? [t.balance]
       : [];
@@ -80,7 +80,7 @@ function Block({ provider: { id, name, accounts } }: { provider: Provider }) {
           >
             <View style={{ width: width.name, flexDirection: "row", alignItems: "center", gap: 7, ...BAR }}>
               <StateDot account={a} />
-              <Words size={13.5} weight="600" line muted={a.state === "denied"} style={{ flex: 1 }}>
+              <Words size={13.5} weight="600" line muted={!isFree(a)} style={{ flex: 1 }}>
                 {a.name}
               </Words>
             </View>
@@ -101,7 +101,7 @@ function Block({ provider: { id, name, accounts } }: { provider: Provider }) {
   );
 }
 
-function Cells({ account: a, heads }: { account: Account; heads: string[] }) {
+function Cells({ account: a, heads }: { account: Account; heads: (string | undefined)[] }) {
   const { c, say } = useLook();
   if (a.state === "unusable" || !a.shown.length) {
     const stopped = say.trouble(a);
@@ -113,10 +113,9 @@ function Cells({ account: a, heads }: { account: Account; heads: string[] }) {
   }
   return (
     <>
-      {[0, 1].map((i) => {
-        const w = a.windows[a.shown[i]];
-        return w ? <Cell key={i} window={w} head={heads[i]} muted={a.state === "denied"} /> : <View key={i} style={{ flex: 1 }} />;
-      })}
+      {places(a).map((w, i) =>
+        w ? <Cell key={i} window={w} head={heads[i]} muted={!isFree(a)} /> : <View key={i} style={{ flex: 1 }} />,
+      )}
     </>
   );
 }
@@ -133,12 +132,10 @@ function Cell({ window: w, head, muted }: { window: Window; head: string | undef
           {say.value(w)}
         </Words>
         <Words size={12} muted line style={{ flexShrink: 1 }}>
-          {own + (w.resetsAt ? f.short(w.resetsAt) : "–")}
+          {own + (w.resetsAt ? f.left(w.resetsAt) : "–")}
         </Words>
       </View>
-      <View style={{ opacity: muted ? 0.5 : 1 }}>
-        <Meter window={w} height={4} />
-      </View>
+      <Meter window={w} height={4} muted={muted} />
     </View>
   );
 }

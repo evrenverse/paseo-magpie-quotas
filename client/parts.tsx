@@ -5,6 +5,7 @@ import type { Account, Window } from "../shared/contracts.ts";
 import { heading } from "../shared/describe.ts";
 import { logoOf } from "./logos.ts";
 import { stateColor, toneColor, track, useLook } from "./look.ts";
+import { faint } from "./tint.ts";
 
 type WordsProps = {
   children: ReactNode;
@@ -42,12 +43,14 @@ export function Logo({ provider, size = 18 }: { provider: string; size?: number 
   return <Icon icon={logoOf(provider)} size={size} color={c.foreground} />;
 }
 
-export function Meter({ window: w, height = 5 }: { window: Window; height?: number }) {
+/** Grey when `muted`: the account cannot be used now, however much of this window is left. */
+export function Meter({ window: w, height = 5, muted = false }: { window: Window; height?: number; muted?: boolean }) {
   const { c } = useLook();
   if (w.reading === "unlimited" || w.reading === "text") return <View style={{ height }} />;
+  const color = muted ? (faint(c.foregroundMuted, 0.6) ?? c.foregroundMuted) : toneColor(c, w.tone);
   return (
     <View style={{ height, borderRadius: height / 2, backgroundColor: track(c), overflow: "hidden" }}>
-      <View style={{ height, width: `${w.used}%`, borderRadius: height / 2, backgroundColor: toneColor(c, w.tone) }} />
+      <View style={{ height, width: `${w.used}%`, borderRadius: height / 2, backgroundColor: color }} />
     </View>
   );
 }

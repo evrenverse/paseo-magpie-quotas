@@ -55,7 +55,7 @@ paseo plugin remove magpie-quotas
 ## Use
 
 - Press the gauge above an agent's composer, or `Mod+Shift+L`. On a phone the dialog is a bottom sheet.
-- Press an account for its details: every window with its exact reset, the agents at work, today's requests, when magpie
+- Press an account for its details: every window with the time left until its reset, the agents at work, today's requests, when magpie
   last read it, plan and rule.
 - **Read all again** asks magpie to read every account at its provider now. magpie does that at most every 30 seconds.
   Without it, magpie re-reads the accounts in use within seconds and idle ones about every ten minutes; "Read at" in the

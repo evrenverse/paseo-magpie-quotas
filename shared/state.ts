@@ -1,5 +1,5 @@
 import type { Account, State, Window } from "./contracts.ts";
-import { FULL, forecast } from "./windows.ts";
+import { FULL, WEEK, forecast } from "./windows.ts";
 
 const SIGN_IN = /sign(?:ed)?[\s-]?(?:in|out)|log(?:ged)?[\s-]?(?:in|out)|authenticat|unauthori[sz]ed|re-?auth|token (?:has )?expired/i;
 
@@ -13,6 +13,9 @@ function isEmpty(balance: string): boolean {
   if (!digits) return false;
   return digits.trimStart().startsWith("-") || !/[1-9]/.test(digits);
 }
+
+/** Whether an account can be used now. */
+export const isFree = (a: Pick<Account, "state">): boolean => a.state === "free" || a.state === "tight";
 
 type Placed = { w: Window; i: number };
 const isFull = ({ w }: Placed) => w.used >= FULL;
@@ -69,6 +72,12 @@ export function judge(
     return main.some(({ w }) => w.stops === "alone" && w.tone !== "ok") ? "tight" : "free";
   };
   return { state: state(), shown, blockedBy: blocking?.i ?? null, forecast: next ?? null, problem };
+}
+
+/** The shown windows, left and right. A week or longer without a shorter one beside it stands right, like other accounts' weeks. */
+export function places(a: Pick<Account, "windows" | "shown">): [Window | undefined, Window | undefined] {
+  const [first, second]: (Window | undefined)[] = a.shown.map((i) => a.windows[i]);
+  return !second && (first?.hours ?? 0) >= WEEK ? [undefined, first] : [first, second];
 }
 
 const RANK: Record<State, number> = { free: 0, tight: 0, blocked: 1, unusable: 2, unknown: 3, denied: 4 };
