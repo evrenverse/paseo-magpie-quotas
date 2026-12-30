@@ -40,6 +40,7 @@ const en = {
   used: (percent: string) => `${percent} used`,
   fills: (window: string | null, when: string, today: boolean) =>
     `At this pace full ${today ? "around" : "on"} ${when}${window ? ` (${window})` : ""}`,
+  looking: "Looking for its account",
   noRequest: "No request of this chat through magpie in the last 24 hours",
   gone: "The account of this chat is no longer in magpie",
   elsewhere: (name: string) => `Runs on ${name}. magpie reads no quota for it.`,
@@ -123,6 +124,7 @@ const de: Texts = {
   renews: (when) => `neu ${when}`,
   used: (percent) => `${percent} verbraucht`,
   fills: (window, when, today) => `Bei diesem Tempo ${window ? `${window} ` : ""}${today ? "gegen" : "am"} ${when} voll`,
+  looking: "Suche das Konto",
   noRequest: "Keine Anfrage dieses Chats über magpie in den letzten 24 Stunden",
   gone: "Das Konto dieses Chats ist nicht mehr in magpie",
   elsewhere: (name) => `Läuft über ${name}. magpie liest dafür kein Kontingent.`,

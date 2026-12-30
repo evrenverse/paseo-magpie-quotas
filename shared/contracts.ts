@@ -79,6 +79,8 @@ const board = z.object({
   today: spent.nullable(),
   missing: z.array(part),
   refresh: z.enum(["done", "failed"]).nullable(),
+  // Only what magpie had at hand: today's use is left out, and `chat` can be null because nobody looked further yet.
+  quick: z.boolean(),
 });
 
 const readResult = z.discriminatedUnion("status", [
@@ -100,7 +102,7 @@ export type ReadResult = z.infer<typeof readResult>;
 
 export const readRpc = defineRpc({
   name: "magpie-quotas.read",
-  input: z.object({ agentId: z.string(), refresh: z.boolean() }),
+  input: z.object({ agentId: z.string(), refresh: z.boolean(), quick: z.boolean() }),
   output: readResult,
 });
 

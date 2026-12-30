@@ -1,4 +1,5 @@
 import type { Board, ReadResult } from "../shared/contracts.ts";
+import { forOther } from "../shared/state.ts";
 
 const PAUSE = 15_000;
 // magpie reads its accounts at the vendors at most this often.
@@ -8,7 +9,7 @@ const GIVE_UP = 40_000;
 
 export type Live = {
   board: Board | null;
-  /** When `board` arrived, by this device's clock. */
+  /** When `board` arrived, by this device's clock; null for a quick one, whose values can be of any age. */
   readAt: number | null;
   problem: null | "down" | { refused: number };
   /** Whether the app is in front. While it is not, nothing may run that the dialog started. */
@@ -22,7 +23,7 @@ export type Live = {
 type Refreshed = "done" | "failed" | null;
 
 type Options = {
-  read(refresh: boolean): Promise<ReadResult>;
+  read(refresh: boolean, quick: boolean): Promise<ReadResult>;
   onChange(live: Live): void;
   last?: Live;
 };
@@ -31,13 +32,23 @@ export type Poller = ReturnType<typeof createPoller>;
 
 const NOTHING: Live = { board: null, readAt: null, problem: null, visible: true, reading: false, refreshing: false, refreshableAt: 0 };
 
+/** What a dialog starts with: its chat's own last board, else the accounts as another chat read them last. */
+export function lastFor(agentId: string, lasts: ReadonlyMap<string, Live>): Live | undefined {
+  const own = lasts.get(agentId);
+  if (own?.board && !own.board.quick) return own;
+  const newest = [...lasts.values()].sort((a, b) => (b.readAt ?? 0) - (a.readAt ?? 0))[0];
+  return newest?.board && newest.readAt !== null ? { ...newest, board: forOther(newest.board) } : own;
+}
+
 /**
  * Reads the board while it is started and visible: at once, then 15 s after each answer, never two at a time.
+ * With no board to show yet, the first read is a quick one, and the whole one follows it at once.
  * Stopped or hidden, it has no timer and sends nothing.
  */
 export function createPoller({ read, onChange, last }: Options) {
   let live: Live = { ...NOTHING, ...last, visible: true, reading: false, refreshing: false };
   let started = false;
+  let blank = live.board === null;
   // Counts up whenever the answer on its way is no longer wanted.
   let turn = 0;
   let next: ReturnType<typeof setTimeout> | undefined;
@@ -49,10 +60,10 @@ export function createPoller({ read, onChange, last }: Options) {
     onChange(live);
   };
 
-  const answerOf = (refresh: boolean) =>
+  const answerOf = (refresh: boolean, quick: boolean) =>
     new Promise<ReadResult>((resolve) => {
       limit = setTimeout(() => resolve({ status: "down" }), GIVE_UP);
-      read(refresh)
+      read(refresh, quick)
         .catch((): ReadResult => ({ status: "down" }))
         .then(resolve);
     });
@@ -61,19 +72,21 @@ export function createPoller({ read, onChange, last }: Options) {
     clearTimeout(next);
     const mine = ++turn;
     const tell = tellRefresh;
+    const quick = blank && tell === null;
+    blank = false;
     set({ reading: true });
-    const result = await answerOf(tell !== null);
+    const result = await answerOf(tell !== null, quick);
     if (mine !== turn) return;
     clearTimeout(limit);
 
     if (tell) tellRefresh = null;
     const rest = { reading: false, refreshing: tellRefresh !== null };
-    if (result.status === "ok") set({ ...rest, board: result.board, readAt: Date.now(), problem: null });
+    if (result.status === "ok") set({ ...rest, board: result.board, readAt: quick ? null : Date.now(), problem: null });
     else set({ ...rest, problem: result.status === "down" ? "down" : { refused: result.code } });
     tell?.(result.status === "ok" && result.board.refresh === "done" ? "done" : "failed");
 
     if (!live.visible) return;
-    if (tellRefresh) void tick();
+    if (tellRefresh || quick) void tick();
     else next = setTimeout(() => void tick(), PAUSE);
   };
 

@@ -4,10 +4,11 @@ import { readBoard, type AgentInfo } from "../server/board.ts";
 import { GatewayError, type Magpie } from "../server/magpie.ts";
 import { readGroups } from "../server/rules.ts";
 import { readRpc, type Board } from "../shared/contracts.ts";
+import { forOther } from "../shared/state.ts";
 import { AGENTS, CARDS, HOME, NOW, card, inHours, listed, magpie } from "./fixtures.ts";
 
 const read = (over: Partial<Magpie> = {}, input = {}, agents: () => Promise<AgentInfo[]> = async () => AGENTS) =>
-  readBoard({ magpie: magpie(over), agents, home: HOME, now: () => NOW, log: () => {} }, { agentId: "a1", refresh: false, ...input });
+  readBoard({ magpie: magpie(over), agents, home: HOME, now: () => NOW, log: () => {} }, { agentId: "a1", refresh: false, quick: false, ...input });
 const board = async (...args: Parameters<typeof read>): Promise<Board> => {
   const result = await read(...args);
   assert.equal(result.status, "ok");
@@ -118,7 +119,7 @@ test("a chat whose account is gone says so", async () => {
 test("a refresh is asked for first, once, and a failed one still brings a board", async () => {
   const gateway = magpie();
   const deps = { magpie: gateway, agents: async () => AGENTS, home: HOME, now: () => NOW, log: () => {} };
-  const done = await readBoard(deps, { agentId: "a1", refresh: true });
+  const done = await readBoard(deps, { agentId: "a1", refresh: true, quick: false });
   assert.equal(done.status === "ok" && done.board.refresh, "done");
   assert.equal(gateway.calls[0], "refresh");
   assert.equal(gateway.calls.filter((c) => c === "refresh").length, 1);
@@ -130,7 +131,7 @@ test("while magpie reads everything again, only the quotas wait for it", async (
   const gateway = magpie({ refresh: () => new Promise<void>((resolve) => (finish = resolve)) });
   let listed = false;
   const agents = async () => ((listed = true), AGENTS);
-  const reading = readBoard({ magpie: gateway, agents, home: HOME, now: () => NOW, log: () => {} }, { agentId: "a1", refresh: true });
+  const reading = readBoard({ magpie: gateway, agents, home: HOME, now: () => NOW, log: () => {} }, { agentId: "a1", refresh: true, quick: false });
   await new Promise((resolve) => setImmediate(resolve));
   assert.equal(listed, true);
   assert.ok(gateway.calls.includes("busySessions"));
@@ -221,4 +222,36 @@ test("after a refresh the kept values are read, so no provider is asked twice", 
   await board({ quotas }, { refresh: true });
   await board({ quotas });
   assert.deepEqual(asked, [true, false]);
+});
+
+test("a quick read asks for nothing that can take magpie seconds, and says that it is one", async () => {
+  const asked: (boolean | undefined)[] = [];
+  const quotas = async (kept?: boolean) => (asked.push(kept), CARDS);
+  const never = () => new Promise<never>(() => {});
+  const b = await board({ quotas, today: never, lastRequest: never }, { quick: true });
+  assert.deepEqual(asked, [true]);
+  assert.deepEqual([b.quick, b.today, b.missing, b.chat?.account], [true, null, [], "claude/1"]);
+  assert.equal(b.providers.length, 2);
+  // A chat that magpie's files do not know stays open until the whole read.
+  assert.equal((await board({ affinity: async () => ({}), lastRequest: never }, { quick: true })).chat, null);
+  assert.equal((await board()).quick, false);
+});
+
+test("a magpie that keeps no values yet is asked for new ones, not called empty", async () => {
+  const quotas = async (kept?: boolean) => (kept ? [] : CARDS);
+  assert.equal((await board({ quotas }, { quick: true })).providers.length, 2);
+});
+
+test("shown in another chat, a board says what one for a chat not known yet would say", async () => {
+  const groups = async () => readGroups({ groups: [{ id: "daily", members: ["claude/m#1"] }] });
+  const quotas = async () => [...CARDS, card(4, "dan@example.com", 100, 5), card(5, "eve@example.com", 0, 0, { windows: [], error: "Signed out" })];
+  const read = await board({ groups, quotas });
+  assert.equal(find(read, "claude/4").state, "denied");
+  const other = forOther(read);
+  const unknown = await board({ groups, quotas }, { agentId: "nobody" });
+  // The other chat's provider stays in front until the next read.
+  const byId = (b: Board) => b.providers.toSorted((x, y) => x.id.localeCompare(y.id));
+  assert.deepEqual(byId(other), byId(unknown));
+  assert.deepEqual([other.chat, other.quick, other.today], [null, true, read.today]);
+  assert.deepEqual([find(other, "claude/4").state, find(other, "claude/5").state], ["blocked", "unusable"]);
 });

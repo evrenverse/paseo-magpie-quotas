@@ -21,7 +21,7 @@ export function Overview({ board, providers, filtered }: { board: Board; provide
 
   return (
     <View style={{ gap: 20 }}>
-      {!filtered && chat === null && !board.missing.includes("agents") ? <NoChat text={t.noRequest} /> : null}
+      {!filtered && chat === null && !board.missing.includes("agents") ? <NoChat text={board.quick ? t.looking : t.noRequest} /> : null}
       {!filtered && chat?.elsewhere ? <NoChat text={(chat.elsewhere.on ? t.elsewhere : t.elsewhereOff)(chat.elsewhere.name)} /> : null}
       {!filtered && chat?.account === null && !chat.elsewhere && !board.missing.includes("accounts") ? <NoChat text={t.gone} /> : null}
       {providers

@@ -34,7 +34,7 @@ const ownerOf = (a: RawAccount) => whoIs(a.provider, a.kind === "key" ? undefine
 /** Looks up a name of magpie's files: they keep an address as it was typed, `whoIs` does not. */
 const under = <T>(map: Map<string, T>, who: string) => map.get(who.toLowerCase()) ?? map.get(who);
 
-export async function readBoard(deps: Deps, input: { agentId: string; refresh: boolean }): Promise<ReadResult> {
+export async function readBoard(deps: Deps, input: { agentId: string; refresh: boolean; quick: boolean }): Promise<ReadResult> {
   const { magpie, log } = deps;
   const missing = new Set<Part>();
   // Only the quotas are indispensable. Any other part that fails is named, and what hangs on it stays unknown.
@@ -61,19 +61,25 @@ export async function readBoard(deps: Deps, input: { agentId: string; refresh: b
     if (!agent) return null;
     if (!agent.session) return { cwd: agent.cwd, seat: null };
     const held = seats(await affinity)(agent.session, agent.model);
-    if (held) return { cwd: agent.cwd, seat: held };
+    if (held || input.quick) return { cwd: agent.cwd, seat: held };
     const last = await optional("agents", magpie.lastRequest(agent.session));
     return { cwd: agent.cwd, seat: last && { ...last, group: agent.model === null ? null : groupOf(agent.model) } };
+  };
+
+  // A quick read takes what magpie has kept. Right after its start that can be nothing, which is not "no accounts".
+  const quotas = async () => {
+    const kept = input.quick ? await magpie.quotas(true) : [];
+    return kept.length ? kept : magpie.quotas(input.refresh);
   };
 
   const [refresh, cards, accounts, busy, today, groups, chat] = await Promise.all([
     refreshed,
     refreshed
-      .then(() => magpie.quotas(input.refresh))
+      .then(quotas)
       .catch((error: unknown) => (error instanceof GatewayError ? error : new GatewayError(null, "failed"))),
     optional("accounts", magpie.accounts()),
     optional("agents", magpie.busySessions()),
-    optional("today", magpie.today()),
+    input.quick ? null : optional("today", magpie.today()),
     optional("rules", magpie.groups()),
     chatOf(),
   ]);
@@ -198,6 +204,7 @@ export async function readBoard(deps: Deps, input: { agentId: string; refresh: b
       today: today && { calls: today.calls, cost: today.cost },
       missing: [...missing],
       refresh,
+      quick: input.quick,
     },
   };
 }

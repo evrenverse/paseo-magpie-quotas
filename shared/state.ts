@@ -1,4 +1,4 @@
-import type { Account, State, Window } from "./contracts.ts";
+import type { Account, Board, State, Window } from "./contracts.ts";
 import { FULL, WEEK, forecast } from "./windows.ts";
 
 const SIGN_IN = /sign(?:ed)?[\s-]?(?:in|out)|log(?:ged)?[\s-]?(?:in|out)|authenticat|unauthori[sz]ed|re-?auth|token (?:has )?expired/i;
@@ -93,4 +93,17 @@ export function inOrder<T extends Pick<Account, "state" | "windows" | "shown" | 
     .map((a) => ({ a, rank: RANK[a.state], due: due(a) }))
     .sort((x, y) => x.rank - y.rank || (x.due === y.due ? 0 : x.due - y.due))
     .map(({ a }) => a);
+}
+
+/** A board another chat read, for a chat nobody has looked up yet: without the other's place in it and its rules. */
+export function forOther(board: Board): Board {
+  const now = Date.parse(board.at);
+  const clear = (a: Account): Account => ({
+    ...a,
+    mine: false,
+    ...judge({ windows: a.windows, balance: a.balance, error: a.problem?.text ?? null, denied: false }, now),
+    denied: null,
+    conditional: false,
+  });
+  return { ...board, providers: board.providers.map((p) => ({ ...p, accounts: inOrder(p.accounts.map(clear)) })), chat: null, quick: true };
 }

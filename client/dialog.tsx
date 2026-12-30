@@ -12,7 +12,7 @@ import { legible } from "./tint.ts";
 import { Motion, useReducedMotion } from "./motion.tsx";
 import { Overview } from "./overview.tsx";
 import { EndLine, Logo, Words } from "./parts.tsx";
-import { createPoller, type Live, type Poller } from "./poller.ts";
+import { createPoller, lastFor, type Live, type Poller } from "./poller.ts";
 import { Table } from "./table.tsx";
 import { Timeline } from "./timeline.tsx";
 
@@ -24,19 +24,19 @@ const VIEWS = [
   { id: "timeline", icon: "Clock" },
 ] as const;
 
-// The last board of each chat, so that opening again starts with it instead of a blank dialog.
+// The last board of each chat, so that a dialog starts with one instead of blank.
 const lasts = new Map<string, Live>();
 
 function useLive(agentId: string): { live: Live | null; poller: { current: Poller | null } } {
   const rpc = useRpc(readRpc);
   const read = useRef(rpc);
   read.current = rpc;
-  const [live, setLive] = useState(() => lasts.get(agentId) ?? null);
+  const [live, setLive] = useState(() => lastFor(agentId, lasts) ?? null);
   const poller = useRef<Poller | null>(null);
   useEffect(() => {
     const current = createPoller({
-      last: lasts.get(agentId),
-      read: (refresh) => read.current({ agentId, refresh }),
+      last: lastFor(agentId, lasts),
+      read: (refresh, quick) => read.current({ agentId, refresh, quick }),
       onChange(next) {
         lasts.set(agentId, next);
         setLive(next);
@@ -278,10 +278,11 @@ function Footer({ live, pad, onReadAgain }: { live: Live; pad: number; onReadAga
   const resting = live.refreshing || now < live.refreshableAt;
   const color = live.problem ? c.statusWarning : c.statusSuccess;
   const status = () => {
-    if (live.readAt === null || age === null) return null;
-    if (live.problem === "down") return t.noAnswer(f.lasting(age));
-    if (live.problem) return t.notLetIn(live.problem.refused);
-    // Opened again, the last board shows until the new one is there.
+    if (!live.board) return null;
+    if (live.problem && live.problem !== "down") return t.notLetIn(live.problem.refused);
+    if (live.readAt === null || age === null) return live.problem ? t.down : t.loading;
+    if (live.problem) return t.noAnswer(f.lasting(age));
+    // At first the last board shows, until the new one is there.
     return age < 60_000 ? t.live(f.lasting(age)) : `${t.readAt} ${f.when(new Date(live.readAt).toISOString())}`;
   };
   return (

@@ -1,11 +1,11 @@
 import assert from "node:assert/strict";
 import { beforeEach, mock, test } from "node:test";
-import { createPoller, type Live } from "../client/poller.ts";
+import { createPoller, lastFor, type Live } from "../client/poller.ts";
 import type { Board, ReadResult } from "../shared/contracts.ts";
 
 const START = Date.parse("2030-01-07T12:00:00Z");
 
-const board = (refresh: Board["refresh"] = null): Board => ({
+const board = (refresh: Board["refresh"] = null, quick = false): Board => ({
   at: new Date().toISOString(),
   providers: [],
   chat: null,
@@ -15,8 +15,12 @@ const board = (refresh: Board["refresh"] = null): Board => ({
   today: null,
   missing: [],
   refresh,
+  quick,
 });
 const ok = (refresh: Board["refresh"] = null): ReadResult => ({ status: "ok", board: board(refresh) });
+
+/** What a dialog opened before starts with; `null` is one that has never had a board. */
+const before = (): Live => ({ board: board(), readAt: START - 60_000, problem: null, visible: true, reading: false, refreshing: false, refreshableAt: 0 });
 
 /** Lets the promises that hang on an answer run. */
 const settle = async () => {
@@ -27,16 +31,17 @@ const pass = async (ms: number) => {
   await settle();
 };
 
-function setup(last?: Live) {
-  const reads: { refresh: boolean; answer(r: ReadResult): Promise<void>; fail(): Promise<void> }[] = [];
+function setup(last: Live | null = before()) {
+  const reads: { refresh: boolean; quick: boolean; answer(r: ReadResult): Promise<void>; fail(): Promise<void> }[] = [];
   const seen: Live[] = [];
   const poller = createPoller({
-    last,
+    last: last ?? undefined,
     onChange: (live) => seen.push(live),
-    read: (refresh) =>
+    read: (refresh, quick) =>
       new Promise((resolve, reject) => {
         reads.push({
           refresh,
+          quick,
           answer: (r) => (resolve(r), settle()),
           fail: () => (reject(new Error("closed")), settle()),
         });
@@ -55,7 +60,6 @@ test("reads at once, then 15 s after each answer", async () => {
   poller.start();
   assert.equal(reads.length, 1);
   assert.equal(live().reading, true);
-  assert.equal(live().board, null);
 
   await pass(9_000);
   await reads[0].answer(ok());
@@ -124,8 +128,8 @@ test("an answer that arrives while hidden is kept, without a next read", async (
   const { poller, reads, live } = setup();
   poller.start();
   poller.setVisible(false);
-  await reads[0].answer(ok());
-  assert.notEqual(live().board, null);
+  await reads[0].answer(ok("done"));
+  assert.equal(live().board?.refresh, "done");
   await pass(600_000);
   assert.equal(reads.length, 1);
 });
@@ -272,4 +276,74 @@ test("what draws the dialog hears when it is hidden, and one opened again starts
   const second = setup(first.live());
   second.poller.start();
   assert.equal(second.live().visible, true);
+});
+
+test("without a board the first read is the quick one, and the whole one follows at once", async () => {
+  const { poller, reads, live } = setup(null);
+  poller.start();
+  assert.equal(live().board, null);
+  await reads[0].answer({ status: "ok", board: board(null, true) });
+  assert.equal(live().board?.quick, true);
+  // Kept values can be of any age.
+  assert.equal(live().readAt, null);
+  assert.deepEqual(reads.map((r) => r.quick), [true, false]);
+  assert.equal(live().reading, true);
+  await reads[1].answer(ok());
+  assert.deepEqual([live().board?.quick, live().readAt], [false, START]);
+  await pass(14_999);
+  assert.equal(reads.length, 2);
+  await pass(1);
+  assert.deepEqual(reads.map((r) => r.quick), [true, false, false]);
+});
+
+test("with a board to show, no read is a quick one", async () => {
+  const { poller, reads } = setup();
+  poller.start();
+  await reads[0].answer(ok());
+  await pass(15_000);
+  assert.deepEqual(reads.map((r) => r.quick), [false, false]);
+});
+
+test("a quick read that fails is followed at once by a whole one, then by the pause", async () => {
+  const { poller, reads, live } = setup(null);
+  poller.start();
+  await reads[0].answer({ status: "down" });
+  assert.deepEqual(reads.map((r) => r.quick), [true, false]);
+  await reads[1].answer({ status: "down" });
+  assert.equal(live().problem, "down");
+  assert.equal(reads.length, 2);
+});
+
+test("reading everything again, asked during the quick read, takes the place of the whole one", async () => {
+  const { poller, reads } = setup(null);
+  poller.start();
+  void poller.refresh();
+  await reads[0].answer({ status: "ok", board: board(null, true) });
+  assert.deepEqual(reads.map((r) => [r.refresh, r.quick]), [[false, true], [true, false]]);
+});
+
+test("hidden during the quick read, the whole one waits until it is seen", async () => {
+  const { poller, reads } = setup(null);
+  poller.start();
+  poller.setVisible(false);
+  await reads[0].answer({ status: "ok", board: board(null, true) });
+  await pass(600_000);
+  assert.equal(reads.length, 1);
+  poller.setVisible(true);
+  assert.equal(reads[1].quick, false);
+});
+
+test("a chat never opened starts with the accounts another chat read last, and with their time", () => {
+  const chat = { account: "claude/1", model: "m", elsewhere: null };
+  const at = (readAt: number | null, more: Partial<Board> = {}): Live => ({ ...before(), readAt, board: { ...board(), chat, ...more } });
+  const lasts = new Map([["a", at(1_000)], ["b", at(3_000, { off: ["newest"] })], ["c", at(2_000)], ["d", at(null, { quick: true })], ["e", { ...before(), board: null, readAt: null }]]);
+  const start = lastFor("new", lasts);
+  assert.deepEqual([start?.readAt, start?.board?.off, start?.board?.chat, start?.board?.quick], [3_000, ["newest"], null, true]);
+  // Its own board knows the chat's account, so it goes first, unless it is a borrowed or a quick one.
+  assert.equal(lastFor("a", lasts), lasts.get("a"));
+  assert.equal(lastFor("d", lasts)?.readAt, 3_000);
+  assert.equal(lastFor("e", lasts)?.readAt, 3_000);
+  assert.equal(lastFor("new", new Map()), undefined);
+  const quick = at(null, { quick: true });
+  assert.equal(lastFor("d", new Map([["d", quick]])), quick);
 });

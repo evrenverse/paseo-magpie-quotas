@@ -16,7 +16,9 @@ work, in three views. The plugin sits at the repository root (`paseo-plugin.json
    resets or edit rules.
 6. **One call fits into 30 s**, where the daemon ends a plugin's request. The refresh (18 s) runs beside the agent list,
    then the values it left are read with `quotas?kept=1` (8 s). Without a refresh the quotas get 14 s: magpie itself
-   waits up to 12 s for a slow provider.
+   waits up to 12 s for a slow provider. A dialog with no board to show first asks for a `quick` one: the kept quotas,
+   without today's use and without the search for the chat's last request. The whole one follows at once. A chat opened
+   for the first time borrows the accounts another chat read last (`lastFor`), with their age.
 7. **GitHub only.** No `npm publish`, no paseo plugin registry. `package.json` keeps `"private": true`. Push only when
    the owner asks.
 8. **Build against the oldest daemon supported** (`requirements.paseo` in `paseo-plugin.json`), not the newest CLI.
@@ -44,7 +46,7 @@ that commit reaches `main`, CI tags it `v<version>` and creates the GitHub relea
 | --- | --- |
 | `shared/contracts.ts` | zod schemas and types of the board, the read RPC, the device's settings |
 | `shared/windows.ts` | what a window's name says, its reading and tone, the forecast |
-| `shared/state.ts` | an account's state, its two shown windows, the order inside a provider |
+| `shared/state.ts` | an account's state, its two shown windows, the order inside a provider, a board for another chat |
 | `shared/timeline.ts` | positions, ticks and lanes of the timeline |
 | `shared/describe.ts` | an account in words: values, trouble, hint, spoken label, a provider's counts |
 | `shared/format.ts`, `shared/text.ts` | dates and numbers, and all UI strings, per language |
